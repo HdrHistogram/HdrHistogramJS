@@ -34,23 +34,17 @@ describe("Recorder", () => {
     );
   });
 
-  it("should record value in a WASM histogram", () => {
+  it("should record value in a WASM histogram", async () => {
     // given
-    const recorder = new Recorder({
+    await using recorder = new Recorder({
       numberOfSignificantValueDigits: 5,
       bitBucketSize: "packed",
       useWebAssembly: true,
     });
-    try {
-      // when
-      recorder.recordValue(123);
-      // then
-      expect(recorder.getIntervalHistogram() instanceof WasmHistogram).toBe(
-        true
-      );
-    } finally {
-      recorder.destroy();
-    }
+    // when
+    recorder.recordValue(123);
+    // then
+    expect(recorder.getIntervalHistogram() instanceof WasmHistogram).toBe(true);
   });
 
   it("should record value with count", () => {

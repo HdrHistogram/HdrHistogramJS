@@ -26,7 +26,7 @@ interface HistogramWithId extends Histogram {
  * {@link Recorder#recordValueWithExpectedInterval} calls.
  *
  */
-class Recorder {
+class Recorder implements AsyncDisposable {
   static idGenerator = 0;
   private activeHistogram: HistogramWithId;
   private inactiveHistogram: HistogramWithId | null | undefined;
@@ -190,6 +190,10 @@ class Recorder {
   destroy() {
     this.activeHistogram.destroy();
     this.inactiveHistogram?.destroy();
+  }
+
+  async [Symbol.asyncDispose](): Promise<void> {
+    this.destroy();
   }
 }
 

@@ -191,12 +191,14 @@ To benefit from WebAssembly performance boost, there are three things to take ca
 
 - Bootstrap the HdrHistogramJS WebAssembly module at application startup
 - Build a WebAssembly histogram setting the useWebAssembly flag to true
-- Explicitely ask to free up memory by calling _histogram.destroy()_ once an histogram is not needed anymore.
+- Free up memory once the histogram is not needed anymore. Two equivalent options:
+  - bind the histogram with `await using` so it is automatically disposed at the end of its scope (recommended; needs a runtime with native explicit resource management, such as Node.js 24+ or Chrome 134+, or code compiled by TypeScript 5.2+)
+  - or explicitly call _histogram.destroy()_
 
 The WebAssembly module uses [SIMD instructions](https://webassembly.org/features/) for bulk operations on the counts array (percentile lookups, add, subtract, reset). SIMD is supported by all current browsers (Chrome 91+, Firefox 89+, Safari 16.4+) and by NodeJS 16.4+; on an older runtime, `initWebAssembly()` rejects and you should fall back to the regular JS histograms.
 
 Even if under the cover a WebAssembly histogram is very different from a regular JS based histogram, both provide exactly the same interface.  
-The code fragment below shows how to instantiate a resizable 32 bits WebAssembly histogram:
+The code fragment below shows how to instantiate a resizable 32 bits WebAssembly histogram and let `await using` release its memory automatically:
 
 ```ts
 import * as hdr from "hdr-histogram-js"
@@ -205,19 +207,32 @@ import * as hdr from "hdr-histogram-js"
 // native DecompressionStream, so it must be loaded asynchronously before use:
 await hdr.initWebAssembly();
 
+{
+  // `await using` calls histogram[Symbol.asyncDispose]() when leaving
+  // the enclosing scope, which frees the underlying WebAssembly memory.
+  await using histogram = hdr.build({ useWebAssembly: true });
+
+  // you can now use your histogram the same way you would do
+  // with a regular "JS histogram"
+  histogram.recordValue(42);
+  console.log(histogram.outputPercentileDistribution());
+}
+// at this point the histogram has been disposed automatically,
+// no manual cleanup needed
+```
+
+If `await using` is not available in your runtime, you can still free memory manually:
+
+```ts
 const histogram = hdr.build({ useWebAssembly: true });
-
-// you can now use your histogram the same way you would do
-// with a regular "JS histogram"
 histogram.recordValue(42);
-console.log(histogram.outputPercentileDistribution());
-
-// free up memory once the histogram is not needed anymore,
+// ...
 // otherwise WebAssembly memory footprint will keep growing
 // each time an histogram is created
 histogram.destroy();
-
 ```
+
+The same applies to `Recorder` instances built with `useWebAssembly: true`: they expose both `destroy()` and `[Symbol.asyncDispose]`, so they work with `await using` too.
 
 Note: HdrHistogramJS no longer has any third-party runtime dependency. Compression
 relies on the browser/runtime-native [Compression Streams API](https://developer.mozilla.org/docs/Web/API/Compression_Streams_API)

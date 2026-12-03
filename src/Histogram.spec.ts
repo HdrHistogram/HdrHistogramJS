@@ -333,6 +333,25 @@ describe("WASM Histogram not happy path", () => {
       "Cannot use a destroyed histogram"
     );
   });
+  it("should throw a clear error message when used after async dispose", async () => {
+    const histogram = build({ useWebAssembly: true });
+    await histogram[Symbol.asyncDispose]();
+    expect(() => histogram.recordValue(42)).toThrow(
+      "Cannot use a destroyed histogram"
+    );
+  });
+  it("should release WASM memory when leaving an `await using` scope", async () => {
+    let leaked: Histogram;
+    {
+      await using histogram = build({ useWebAssembly: true });
+      histogram.recordValue(42);
+      expect(histogram.totalCount).toBe(1);
+      leaked = histogram;
+    }
+    expect(() => leaked.recordValue(42)).toThrow(
+      "Cannot use a destroyed histogram"
+    );
+  });
   it("should not crash when displayed after destroy", () => {
     const destroyedHistogram = build({ useWebAssembly: true });
     destroyedHistogram.destroy();
@@ -370,12 +389,13 @@ describe("WASM Histogram not happy path", () => {
 });
 
 describe("WASM estimated memory footprint", () => {
-  let wasmHistogram: Histogram;
   beforeAll(initWebAssembly);
-  afterEach(() => wasmHistogram.destroy());
 
-  it("should be a little bit more than js footprint for packed histograms", () => {
-    wasmHistogram = build({ useWebAssembly: true, bitBucketSize: "packed" });
+  it("should be a little bit more than js footprint for packed histograms", async () => {
+    await using wasmHistogram = build({
+      useWebAssembly: true,
+      bitBucketSize: "packed",
+    });
     expect(wasmHistogram.estimatedFootprintInBytes).toBeGreaterThan(
       build({ bitBucketSize: "packed" }).estimatedFootprintInBytes
     );
@@ -383,16 +403,11 @@ describe("WASM estimated memory footprint", () => {
 });
 
 describe("WASM Histogram correcting coordinated omissions", () => {
-  let histogram: Histogram;
-
   beforeAll(initWebAssembly);
-  beforeEach(() => {
-    histogram = build({ useWebAssembly: true });
-  });
-  afterEach(() => histogram.destroy());
 
-  it("should generate additional values when recording", () => {
+  it("should generate additional values when recording", async () => {
     // given
+    await using histogram = build({ useWebAssembly: true });
     histogram.reset();
     // when
     histogram.recordValueWithExpectedInterval(207, 100);
@@ -402,13 +417,14 @@ describe("WASM Histogram correcting coordinated omissions", () => {
     expect(histogram.maxValue).toBe(207);
   });
 
-  it("should generate additional values when correcting after recording", () => {
+  it("should generate additional values when correcting after recording", async () => {
     // given
+    await using histogram = build({ useWebAssembly: true });
     histogram.reset();
     histogram.recordValue(207);
     histogram.recordValue(207);
     // when
-    const correctedHistogram =
+    await using correctedHistogram =
       histogram.copyCorrectedForCoordinatedOmission(100);
     // then
     expect(correctedHistogram.totalCount).toBe(4);
@@ -416,13 +432,14 @@ describe("WASM Histogram correcting coordinated omissions", () => {
     expect(correctedHistogram.maxValue).toBe(207);
   });
 
-  it("should not generate additional values when correcting after recording", () => {
+  it("should not generate additional values when correcting after recording", async () => {
     // given
+    await using histogram = build({ useWebAssembly: true });
     histogram.reset();
     histogram.recordValue(207);
     histogram.recordValue(207);
     // when
-    const correctedHistogram =
+    await using correctedHistogram =
       histogram.copyCorrectedForCoordinatedOmission(1000);
     // then
     expect(correctedHistogram.totalCount).toBe(2);

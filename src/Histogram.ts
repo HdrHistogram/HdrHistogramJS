@@ -17,7 +17,7 @@ export interface HistogramSummary {
   totalCount: number;
 }
 
-export default interface Histogram {
+export default interface Histogram extends AsyncDisposable {
   /**
    * Flag to enable automatic resizing of the underlying array
    */
@@ -238,6 +238,12 @@ export default interface Histogram {
    * Clean up memory associated to this histogram. Useful for WebAssembly implementations
    */
   destroy(): void;
+
+  /**
+   * Async dispose hook so histograms can be used with the `await using` syntax.
+   * Delegates to {@link destroy}.
+   */
+  [Symbol.asyncDispose](): Promise<void>;
 }
 
 export interface HistogramConstructor {

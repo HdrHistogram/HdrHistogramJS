@@ -1296,6 +1296,10 @@ export abstract class JsHistogram implements Histogram {
   destroy() {
     // no op - not needed here
   }
+
+  async [Symbol.asyncDispose](): Promise<void> {
+    this.destroy();
+  }
 }
 
 export { JsHistogram as default };

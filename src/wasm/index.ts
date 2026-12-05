@@ -585,4 +585,8 @@ export class WasmHistogram implements Histogram {
       wasm.__collect();
     }
   }
+
+  async [Symbol.asyncDispose](): Promise<void> {
+    this.destroy();
+  }
 }

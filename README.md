@@ -191,14 +191,12 @@ To benefit from WebAssembly performance boost, there are three things to take ca
 
 - Bootstrap the HdrHistogramJS WebAssembly module at application startup
 - Build a WebAssembly histogram setting the useWebAssembly flag to true
-- Free up memory once the histogram is not needed anymore. Two equivalent options:
-  - bind the histogram with `await using` so it is automatically disposed at the end of its scope (recommended; needs a runtime with native explicit resource management, such as Node.js 24+ or Chrome 134+, or code compiled by TypeScript 5.2+)
-  - or explicitly call _histogram.destroy()_
+- Free up memory once the histogram is not needed anymore, either by calling _histogram.destroy()_ or, since v4, by binding the histogram with `await using` so it is disposed automatically at the end of its scope.
 
 The WebAssembly module uses [SIMD instructions](https://webassembly.org/features/) for bulk operations on the counts array (percentile lookups, add, subtract, reset). SIMD is supported by all current browsers (Chrome 91+, Firefox 89+, Safari 16.4+) and by NodeJS 16.4+; on an older runtime, `initWebAssembly()` rejects and you should fall back to the regular JS histograms.
 
 Even if under the cover a WebAssembly histogram is very different from a regular JS based histogram, both provide exactly the same interface.  
-The code fragment below shows how to instantiate a resizable 32 bits WebAssembly histogram and let `await using` release its memory automatically:
+The code fragment below shows how to instantiate a resizable 32 bits WebAssembly histogram with HdrHistogramJS v4:
 
 ```ts
 import * as hdr from "hdr-histogram-js"
@@ -207,32 +205,71 @@ import * as hdr from "hdr-histogram-js"
 // native DecompressionStream, so it must be loaded asynchronously before use:
 await hdr.initWebAssembly();
 
-{
-  // `await using` calls histogram[Symbol.asyncDispose]() when leaving
-  // the enclosing scope, which frees the underlying WebAssembly memory.
-  await using histogram = hdr.build({ useWebAssembly: true });
-
-  // you can now use your histogram the same way you would do
-  // with a regular "JS histogram"
-  histogram.recordValue(42);
-  console.log(histogram.outputPercentileDistribution());
-}
-// at this point the histogram has been disposed automatically,
-// no manual cleanup needed
-```
-
-If `await using` is not available in your runtime, you can still free memory manually:
-
-```ts
 const histogram = hdr.build({ useWebAssembly: true });
+
+// you can now use your histogram the same way you would do
+// with a regular "JS histogram"
 histogram.recordValue(42);
-// ...
+console.log(histogram.outputPercentileDistribution());
+
+// free up memory once the histogram is not needed anymore,
 // otherwise WebAssembly memory footprint will keep growing
 // each time an histogram is created
 histogram.destroy();
 ```
 
-The same applies to `Recorder` instances built with `useWebAssembly: true`: they expose both `destroy()` and `[Symbol.asyncDispose]`, so they work with `await using` too.
+Since v4, histograms and recorders also implement `Symbol.asyncDispose`, so you can bind them with
+`await using` and let the WebAssembly memory be released when the enclosing scope ends, even if
+an exception is thrown. This needs a runtime with native explicit resource management
+(such as Node.js 24+ or Chrome 134+) or code compiled by TypeScript 5.2+:
+
+```ts
+{
+  // `await using` calls histogram[Symbol.asyncDispose]() when leaving
+  // the enclosing scope, which calls histogram.destroy()
+  await using histogram = hdr.build({ useWebAssembly: true });
+  histogram.recordValue(42);
+  console.log(histogram.outputPercentileDistribution());
+}
+// at this point the histogram has been destroyed, no manual cleanup needed
+```
+
+The same applies to `Recorder` instances built with `useWebAssembly: true`.
+
+<details>
+<summary>Using HdrHistogramJS v3?</summary>
+
+With v3, the WASM module can be loaded synchronously on the server side, and memory must be freed
+by calling `destroy()` explicitly (`await using` is not supported):
+
+```ts
+import * as hdr from "hdr-histogram-js"
+
+// If you are on the browser side, you need to
+// load asynchronously HdrHistogramJS WASM module
+await hdr.initWebAssembly();
+
+// If you are on the server side, you can
+// load synchronously HdrHistogramJS WASM module
+hdr.initWebAssemblySync();
+
+const histogram = hdr.build({ useWebAssembly: true });
+
+// you can now use your histogram the same way you would do
+// with a regular "JS histogram"
+histogram.recordValue(42);
+console.log(histogram.outputPercentileDistribution());
+
+// free up memory once the histogram is not needed anymore,
+// otherwise WebAssembly memory footprint will keep growing
+// each time an histogram is created
+histogram.destroy();
+```
+
+Note: If you want to use this feature on the browser side, along with the UMD package, you need to add external dependency
+"pako". "pako" is mandatory to bootstrap the WASM module which is compressed to save some weight.
+
+</details>
 
 Note: HdrHistogramJS no longer has any third-party runtime dependency. Compression
 relies on the browser/runtime-native [Compression Streams API](https://developer.mozilla.org/docs/Web/API/Compression_Streams_API)
@@ -492,6 +529,29 @@ const hdr = require("hdr-histogram-js");           // CommonJS
 Deep imports into internal files such as `hdr-histogram-js/dist/Int32Histogram` are no
 longer supported — import the named exports from the package entry point instead (see
 [Tree Shaking](#tree-shaking)); they are tree-shaken just as well.
+
+**7. Histograms and recorders support `await using`.** This is not a breaking change at runtime:
+`destroy()` still works as before. `Histogram` and `Recorder` now implement `AsyncDisposable`,
+so `await using` frees WebAssembly memory at the end of a scope:
+
+```ts
+// HdrHistogramJS v3
+const histogram = hdr.build({ useWebAssembly: true });
+try {
+  histogram.recordValue(42);
+} finally {
+  histogram.destroy();
+}
+
+// can become with HdrHistogramJS v4
+await using histogram = hdr.build({ useWebAssembly: true });
+histogram.recordValue(42);
+```
+
+TypeScript users: the type definitions now reference the global `AsyncDisposable` type. If
+your `tsconfig.json` `lib` includes neither `esnext.disposable` nor `es2025`, add one of them
+(or enable `skipLibCheck`). If you have your own class that `implements Histogram`, add a
+`[Symbol.asyncDispose]()` method to it.
 
 # Migrating from v1 to v2
 

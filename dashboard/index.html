@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>HDR Latency Viewer</title>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to the content</a>
+    <!-- outside #app, which is rebuilt on every render: a live region must survive the rebuild to speak -->
+    <div id="live-verdict" class="sr-only" role="status" aria-live="polite"></div>
+    <div id="live-status" class="sr-only" role="status" aria-live="polite"></div>
+    <div id="app" class="viz-root"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

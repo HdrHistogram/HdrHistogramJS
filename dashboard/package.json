@@ -1,0 +1,24 @@
+{
+  "name": "hdr-histogram-dashboard",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Latency dashboard fed by HdrHistogram logs, decoded and judged entirely in the browser",
+  "type": "module",
+  "scripts": {
+    "predev": "test -f ../src/wasm/generated-wasm.ts || (cd .. && npm run asbuild)",
+    "dev": "vite",
+    "pretest": "test -f ../src/wasm/generated-wasm.ts || (cd .. && npm run asbuild)",
+    "test": "vitest run",
+    "test:watch": "vitest watch",
+    "typecheck": "tsc --noEmit",
+    "prebuild": "test -f ../src/wasm/generated-wasm.ts || (cd .. && npm run asbuild)",
+    "build": "vite build",
+    "gen:big": "node scripts/gen-big.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.2",
+    "vitest": "^5.0.5"
+  }
+}
